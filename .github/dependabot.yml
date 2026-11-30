@@ -82,6 +82,13 @@ updates:
       - dependency-name: "*mysql"
         update-types:
           - version-update:semver-major
+      # Odd-numbered Node majors never reach LTS and go end-of-life after six
+      # months. Node 25 also dropped corepack. Wait for the next even major.
+      - dependency-name: node
+        versions:
+          - ">=25, <26"
+          - ">=27, <28"
+          - ">=29, <30"
     cooldown:
       default-days: 7
   - package-ecosystem: docker-compose
@@ -122,6 +129,13 @@ updates:
       - dependency-name: "*mysql"
         update-types:
           - version-update:semver-major
+      # Odd-numbered Node majors never reach LTS and go end-of-life after six
+      # months. Node 25 also dropped corepack. Wait for the next even major.
+      - dependency-name: node
+        versions:
+          - ">=25, <26"
+          - ">=27, <28"
+          - ">=29, <30"
     cooldown:
       default-days: 7
   - package-ecosystem: pip
