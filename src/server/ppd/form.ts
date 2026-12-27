@@ -15,11 +15,18 @@ const KEY_LABELS: Record<string, string> = {
   PageSize: "Paper size",
   InputSlot: "Tray",
   MediaType: "Paper type",
-  Duplex: "Duplex",
+  Duplex: "Sides",
   ColorModel: "Colour",
   OutputBin: "Output tray",
   Resolution: "Resolution",
   Collate: "Collate",
+};
+
+/** The PPD standard's own Duplex choices, which drivers word as "2-Sided, No Tumble"; said as the IPP form says them. */
+const DUPLEX_LABELS: Record<string, string> = {
+  None: "Single-sided",
+  DuplexNoTumble: "Double-sided, long edge",
+  DuplexTumble: "Double-sided, short edge",
 };
 
 /**
@@ -44,7 +51,7 @@ export function ppdFields(ppd: ParsedPpd): FormField[] {
       name: `${PPD_PREFIX}${o.key}`,
       label: o.label === o.key ? KEY_LABELS[o.key] ?? o.key : o.label,
       widget: "select" as const,
-      choices: o.choices.map(c => ({ value: c.value, label: shortLabel(c.label) })),
+      choices: o.choices.map(c => ({ value: c.value, label: (o.key === "Duplex" ? DUPLEX_LABELS[c.value] : undefined) ?? shortLabel(c.label) })),
       ...(o.default !== null ? { default: o.default } : {}),
       ...(o.groupLabel ? { group: sectionLabel(o.groupLabel) } : {}),
     }));

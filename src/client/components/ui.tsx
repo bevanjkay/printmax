@@ -142,6 +142,20 @@ export function EmptyState({ icon, title, description, action }: { icon?: ReactN
   );
 }
 
+/** Most pages need a printer before they are any use, and only an administrator can add one. */
+export function NoPrinters({ isAdmin, purpose }: { isAdmin: boolean; purpose: string }) {
+  return (
+    <Panel>
+      <EmptyState
+        icon={<IconPrinter />}
+        title="No printers yet"
+        description={isAdmin ? `Add a printer, then ${purpose}.` : `Once an administrator adds a printer, you can ${purpose}.`}
+        action={isAdmin && <a className="btn btn-primary" href="#/printers">Add a printer</a>}
+      />
+    </Panel>
+  );
+}
+
 export function SkeletonRows({ rows = 3 }: { rows?: number }) {
   return (
     <div className="skeleton-rows" aria-hidden="true">
@@ -195,7 +209,7 @@ export function Dropzone({ file, onFile, accept }: DropzoneProps) {
                 <strong>{file.name}</strong>
                 <span className="muted">{formatBytes(file.size)}</span>
               </div>
-              <span className="xs muted">Drop another file to replace it</span>
+              <span className="xs muted">Drop or choose another file to replace it</span>
             </div>
           )
         : (

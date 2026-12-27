@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
 import type { CapsChangeDto, DiscoveredPrinter, FormField, PrinterDto } from "../../shared/types.js";
 import { useEffect, useRef, useState } from "react";
-import { BLACK_AND_WHITE, FIT_TO_MARGINS, FIT_TO_PAGE, isOwnOption, isPrimaryOption, keywordLabel, PPD_PREFIX, PRIMARY_ATTRIBUTES } from "../../shared/attributes.js";
+import { ATTRIBUTE_UI, BLACK_AND_WHITE, FIT_TO_MARGINS, FIT_TO_PAGE, isOwnOption, isPrimaryOption, keywordLabel, PPD_PREFIX, PRIMARY_ATTRIBUTES } from "../../shared/attributes.js";
 import { enumValue } from "../../shared/enums.js";
 import { standardValues } from "../../shared/registry.js";
 import { api } from "../api.js";
@@ -9,6 +9,7 @@ import { ConfirmButton } from "../components/ConfirmButton.js";
 import { IconChevron, IconPrinter, IconRefresh, IconSearch, IconUpload } from "../components/Icons.js";
 import { RemoveDialog } from "../components/RemoveDialog.js";
 import { Badge, Button, EmptyState, Field, Notice, Panel, StateBadge } from "../components/ui.js";
+import { plainError } from "../problems.js";
 import { countList, describeReason, formatDate, useAsyncError } from "../util.js";
 
 type Caps = Record<string, { type: string; values: unknown[] }>;
@@ -54,14 +55,14 @@ function AddPrinter({ onAdded, prefill }: { onAdded: () => void; prefill: Discov
         footer={<Button type="submit" variant="primary" loading={busy} disabled={!uri}>{busy ? "Asking the printer" : "Add printer"}</Button>}
       >
         <div className="panel-body">
-          <Field label="IPP address" hint="Usually ipp://<printer-ip>/ipp/print. The printer is queried for its capabilities when you add it.">
+          <Field label="IPP address" hint="Usually ipp://<printer-ip>/ipp/print. printmax asks the printer what it can do when you add it.">
             <input className="control" required placeholder="ipp://192.168.0.50/ipp/print" value={uri} onChange={e => setUri(e.target.value)} />
           </Field>
           <Field label="Name" hint="Optional. Defaults to the name the printer reports.">
             <input className="control" value={name} onChange={e => setName(e.target.value)} />
           </Field>
           <div className="two-col">
-            <Field label="Username" hint="Only if the printer requires sign-in for IPP.">
+            <Field label="Username" hint="Only if the printer needs a sign-in to print.">
               <input className="control" autoComplete="off" value={username} onChange={e => setUsername(e.target.value)} />
             </Field>
             <Field label="Password">
@@ -97,33 +98,41 @@ function Discovery({ onPick }: { onPick: (p: DiscoveredPrinter) => void }) {
   return (
     <Panel title="Find printers on the network" actions={<Button icon={<IconSearch />} loading={busy} onClick={scan}>{busy ? "Scanning" : "Scan"}</Button>}>
       <div className="panel-body">
-        <p className="help">Looks for printers announcing themselves with Bonjour on this network. Inside Docker this needs host networking; adding by address always works.</p>
+        <p className="help">Looks for printers announcing themselves with Bonjour on this network. In Docker this needs host networking. You can always add a printer by its address instead.</p>
         {error && <Notice tone="error">{error}</Notice>}
-        {found && found.length === 0 && <p className="help discovery-empty">Nothing answered. The printer may be on another network, or not advertise itself.</p>}
+        {found && found.length === 0 && <p className="help discovery-empty">No printers answered. Yours may be on another network or not announce itself, so add it by its address instead.</p>}
       </div>
       {found && found.length > 0 && (
-        <table className="table">
-          <tbody>
-            {found.map(p => (
-              <tr key={`${p.name}@${p.host}`}>
-                <td>
-                  <div className="primary">{p.name}</div>
-                  <div className="meta">
-                    {p.makeModel ?? "unknown model"}
-                    {p.location ? ` · ${p.location}` : ""}
-                    {` · ${p.duplex ? "duplex" : "simplex"}`}
-                    {p.color ? " · colour" : ""}
-                  </div>
-                </td>
-                <td className="meta mono">{p.uri ?? p.secureUri}</td>
-                <td className="actions"><Button size="sm" onClick={() => onPick(p)}>Use</Button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-flush">
+          <table className="table stacks">
+            <tbody>
+              {found.map(p => (
+                <tr key={`${p.name}@${p.host}`}>
+                  <td className="lead">
+                    <div className="primary">{p.name}</div>
+                    <div className="meta">
+                      {p.makeModel ?? "Unknown model"}
+                      {p.location ? ` · ${p.location}` : ""}
+                      {` · ${p.duplex ? "double-sided" : "single-sided only"}`}
+                      {p.color ? " · colour" : ""}
+                    </div>
+                  </td>
+                  <td className="meta mono">{p.uri ?? p.secureUri}</td>
+                  <td className="actions"><Button size="sm" onClick={() => onPick(p)}>Use address</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
   );
+}
+
+/** "Paper size (media-supported)": the option people know, and the attribute an override is made on. */
+function capabilityLabel(name: string): string {
+  const label = ATTRIBUTE_UI[name.replace(/-(?:supported|default|ready)$/, "")]?.label;
+  return label ? `${label} (${name})` : name;
 }
 
 function Changes({ printer, onChanged }: { printer: PrinterDto; onChanged: () => void }) {
@@ -148,16 +157,16 @@ function Changes({ printer, onChanged }: { printer: PrinterDto; onChanged: () =>
     return null;
   return (
     <Notice tone="warning">
-      <strong>The printer's capabilities changed since the previous fetch.</strong>
+      <strong>This printer's options have changed.</strong>
       {" "}
-      Presets that rely on removed values are flagged on the Presets page.
+      Any preset that no longer works is marked on the Presets page.
       {error && <div className="danger-text">{error}</div>}
       {changes.map(c => (
         <div key={c.id} className="caps-change">
           <div className="xs muted">{formatDate(c.fetchedAt)}</div>
-          {c.added.length > 0 && <div>{`Added: ${c.added.join(", ")}`}</div>}
-          {c.removed.length > 0 && <div>{`Removed: ${c.removed.join(", ")}`}</div>}
-          {c.changed.length > 0 && <div>{`Changed: ${c.changed.join(", ")}`}</div>}
+          {c.added.length > 0 && <div>{`Added: ${c.added.map(capabilityLabel).join(", ")}`}</div>}
+          {c.removed.length > 0 && <div>{`Removed: ${c.removed.map(capabilityLabel).join(", ")}`}</div>}
+          {c.changed.length > 0 && <div>{`Changed: ${c.changed.map(capabilityLabel).join(", ")}`}</div>}
           <Button size="sm" onClick={() => ack(c.id)}>Dismiss</Button>
         </div>
       ))}
@@ -309,7 +318,7 @@ function PostScriptMode({ printer, onChanged }: { printer: PrinterDto; onChanged
 
   const postscript = printer.printMode === "postscript";
   return (
-    <details className="disclosure" open={postscript}>
+    <details className="disclosure">
       <summary>
         <IconChevron className="icon chev" />
         PostScript mode
@@ -345,7 +354,7 @@ function PostScriptMode({ printer, onChanged }: { printer: PrinterDto; onChanged
               }}
             />
             <Button size="sm" icon={<IconUpload />} loading={busy} onClick={() => fileRef.current?.click()}>{printer.ppd ? "Replace PPD" : "Upload PPD"}</Button>
-            {printer.ppd && <ConfirmButton size="sm" label="Remove PPD" confirmLabel="Back to IPP?" disabled={busy} onConfirm={() => void run(() => api.clearPpd(printer.id))} />}
+            {printer.ppd && <ConfirmButton size="sm" label="Remove PPD" confirmLabel="Remove it?" disabled={busy} onConfirm={() => void run(() => api.clearPpd(printer.id))} />}
           </span>
         </div>
         <div className="row between small">
@@ -355,7 +364,7 @@ function PostScriptMode({ printer, onChanged }: { printer: PrinterDto; onChanged
             <button type="button" className={postscript ? "active" : ""} aria-pressed={postscript} disabled={busy || !printer.ppd} title={printer.ppd ? undefined : "Upload a PPD first"} onClick={() => void run(() => api.setPrintMode(printer.id, "postscript"))}>PostScript via PPD</button>
           </div>
         </div>
-        {postscript && <p className="xs muted">Presets made in IPP mode are flagged until they are re-saved with PPD options. Copies still travels as an IPP attribute.</p>}
+        {postscript && <p className="xs muted">Presets made in IPP mode need attention until they are saved again with the PPD's options. Removing the PPD puts the printer back in IPP mode.</p>}
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </details>
@@ -394,7 +403,7 @@ function Defaults({ printer, onChanged }: { printer: PrinterDto; onChanged: () =
         setDraft(initial);
       })
       .catch(fail);
-  }, [printer.id, printer.overrideCount, ownDefaults, fail]);
+  }, [printer.id, printer.printMode, printer.overrideCount, ownDefaults, fail]);
 
   const editable = fields.filter(f => (DEFAULTABLE.includes(f.name) || (f.name.startsWith(PPD_PREFIX) && isPrimaryOption(f.name))) && f.widget === "select" && (f.choices?.length ?? 0) > 1);
   if (editable.length === 0)
@@ -450,7 +459,7 @@ function Defaults({ printer, onChanged }: { printer: PrinterDto; onChanged: () =
           <Button type="submit" size="sm" variant="primary" loading={busy}>Save defaults</Button>
           {saved && <span className="success-text small">Saved.</span>}
         </div>
-        {error && <Notice tone="error">{error}</Notice>}
+        {error && <Notice tone="error">{plainError(error, fields)}</Notice>}
       </form>
     </details>
   );
@@ -486,7 +495,7 @@ function PrinterCard({ printer, onChanged }: { printer: PrinterDto; onChanged: (
       )}
       actions={(
         <>
-          <Button size="sm" icon={<IconRefresh />} loading={busy} onClick={() => run(() => api.refreshPrinter(printer.id))}>Re-fetch</Button>
+          <Button size="sm" icon={<IconRefresh />} loading={busy} onClick={() => run(() => api.refreshPrinter(printer.id))}>Refresh</Button>
           <RemoveDialog
             label="Remove"
             title={`Remove ${printer.name}?`}
@@ -512,29 +521,36 @@ function PrinterCard({ printer, onChanged }: { printer: PrinterDto; onChanged: (
         </div>
         {s.stateReasons.length > 0 && <Notice tone="warning">{s.stateReasons.map(r => describeReason(r).text).join(", ")}</Notice>}
         <Changes printer={printer} onChanged={onChanged} />
-        <dl className="kv">
-          <dt>Formats</dt>
-          <dd>{s.documentFormats.join(", ") || "—"}</dd>
-          <dt>Sides</dt>
-          <dd>{labels(s.sides)}</dd>
-          <dt>Colour</dt>
-          <dd>{labels(s.colorModes)}</dd>
-          <dt>Media</dt>
-          <dd>{labels(s.media)}</dd>
-          <dt>Trays</dt>
-          <dd>{labels(s.mediaSources)}</dd>
-          <dt>Finishing</dt>
-          <dd>{labels(s.finishings)}</dd>
-          <dt>Constraints</dt>
-          <dd>{s.hasConstraints ? "Published by the printer" : "None published"}</dd>
-          <dt>Accounting</dt>
-          <dd>{s.jobAccountIdSupported ? "job-account-id supported" : "Not advertised"}</dd>
-          <dt>Capabilities fetched</dt>
-          <dd className="num">{printer.capsFetchedAt ? formatDate(printer.capsFetchedAt) : "never"}</dd>
-        </dl>
-        <PostScriptMode printer={printer} onChanged={onChanged} />
-        <Defaults printer={printer} onChanged={onChanged} />
-        <Overrides printer={printer} onChanged={onChanged} />
+        <div className="disclosures">
+          <details className="disclosure">
+            <summary>
+              <IconChevron className="icon chev" />
+              What it can do
+              <span className="disclosure-note num">{`· ${printer.capsFetchedAt ? `checked ${formatDate(printer.capsFetchedAt)}` : "not checked yet"}`}</span>
+            </summary>
+            <dl className="disclosure-body kv">
+              <dt>Paper sizes</dt>
+              <dd>{labels(s.media)}</dd>
+              <dt>Trays</dt>
+              <dd>{labels(s.mediaSources)}</dd>
+              <dt>Sides</dt>
+              <dd>{labels(s.sides)}</dd>
+              <dt>Colour</dt>
+              <dd>{labels(s.colorModes)}</dd>
+              <dt>Finishing</dt>
+              <dd>{labels(s.finishings)}</dd>
+              <dt>File formats</dt>
+              <dd>{s.documentFormats.join(", ") || "—"}</dd>
+              <dt>Department codes</dt>
+              <dd>{s.jobAccountIdSupported ? "Accepted" : "Not reported by the printer"}</dd>
+              <dt>Option conflicts</dt>
+              <dd>{s.hasConstraints ? "Listed by the printer, and checked before printing" : "Not reported by the printer"}</dd>
+            </dl>
+          </details>
+          <Defaults printer={printer} onChanged={onChanged} />
+          <PostScriptMode printer={printer} onChanged={onChanged} />
+          <Overrides printer={printer} onChanged={onChanged} />
+        </div>
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Panel>

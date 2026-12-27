@@ -25,7 +25,7 @@ function ResetPassword({ user, onDone }: { user: UserDto; onDone: () => void }) 
   return (
     <form className="inline-form" onSubmit={submit}>
       <input className="control" type="password" autoComplete="new-password" placeholder="New password" aria-label={`New password for ${user.name}`} minLength={8} required autoFocus value={value} onChange={e => setValue(e.target.value)} />
-      <Button type="submit" size="sm" variant="primary">Set</Button>
+      <Button type="submit" size="sm" variant="primary">Set password</Button>
       <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
       {error && <span className="danger-text xs">{error}</span>}
     </form>
@@ -94,11 +94,10 @@ export function UsersPage({ me }: { me: UserDto }) {
           {users === null
             ? <SkeletonRows />
             : (
-                <table className="table">
+                <table className="table stacks one-line">
                   <thead>
                     <tr>
-                      <th>Name</th>
-                      <th>Email</th>
+                      <th>User</th>
                       <th>Role</th>
                       <th className="actions"><span className="sr-only">Actions</span></th>
                     </tr>
@@ -106,18 +105,20 @@ export function UsersPage({ me }: { me: UserDto }) {
                   <tbody>
                     {users.map(u => (
                       <tr key={u.id}>
-                        <td className="primary">
-                          {u.name}
-                          {u.id === me.id && <span className="meta"> (you)</span>}
+                        <td className="lead" title={`Added ${formatDate(u.createdAt)}`}>
+                          <div className="primary">
+                            {u.name}
+                            {u.id === me.id && <span className="meta"> (you)</span>}
+                          </div>
+                          <div className="meta">{u.email}</div>
                         </td>
-                        <td className="meta email" title={`${u.email} · added ${formatDate(u.createdAt)}`}>{u.email}</td>
                         <td>
                           {u.id === me.id
-                            ? <Badge tone="info" plain>Admin</Badge>
+                            ? <Badge tone="info" plain>Administrator</Badge>
                             : (
                                 <select className="control inline" aria-label={`Role of ${u.name}`} value={u.role} onChange={e => void changeRole(u, e.target.value as "admin" | "user")}>
                                   <option value="user">User</option>
-                                  <option value="admin">Admin</option>
+                                  <option value="admin">Administrator</option>
                                 </select>
                               )}
                         </td>
@@ -152,7 +153,7 @@ export function UsersPage({ me }: { me: UserDto }) {
         </div>
       </div>
       <form onSubmit={create}>
-        <Panel title="Add a user" footer={<Button type="submit" variant="primary" loading={busy}>Create user</Button>}>
+        <Panel title="Add a user" footer={<Button type="submit" variant="primary" loading={busy}>Add user</Button>}>
           <div className="panel-body">
             <Field label="Name">
               <input className="control" required value={name} onChange={e => setName(e.target.value)} />
@@ -163,10 +164,10 @@ export function UsersPage({ me }: { me: UserDto }) {
             <Field label="Password" hint="At least 8 characters. They can change it under Account.">
               <input className="control" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
             </Field>
-            <Field label="Role" hint="Admins manage printers, shared presets and users.">
+            <Field label="Role" hint="Administrators manage printers, shared presets and users.">
               <select className="control" value={role} onChange={e => setRole(e.target.value as "admin" | "user")}>
                 <option value="user">User</option>
-                <option value="admin">Admin</option>
+                <option value="admin">Administrator</option>
               </select>
             </Field>
           </div>

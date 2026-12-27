@@ -8,9 +8,10 @@ import { ConfirmButton } from "../components/ConfirmButton.js";
 import { IconDownload, IconPlus, IconPresets, IconUpload } from "../components/Icons.js";
 import { LayoutSection } from "../components/LayoutOptions.js";
 import { OptionsForm } from "../components/OptionsForm.js";
-import { Badge, Button, EmptyState, Field, Notice, Panel, SkeletonRows } from "../components/ui.js";
-import { ValidationNotice } from "../components/Validation.js";
+import { Badge, Button, EmptyState, Field, NoPrinters, Notice, Panel, SkeletonRows } from "../components/ui.js";
+import { Problems, ValidationNotice } from "../components/Validation.js";
 import { useChosenPrinter } from "../hooks.js";
+import { optionLabel, plainError, presetSettings } from "../problems.js";
 import { useAsyncError, useDebounced } from "../util.js";
 
 interface Props {
@@ -81,7 +82,7 @@ function PresetEditor({ user, printer, fields, preset, onSaved, onCancel }: Edit
     }
   }
 
-  const chosen = Object.keys(options).length;
+  const chosen = presetSettings(fields, options).length;
 
   return (
     <form onSubmit={submit}>
@@ -90,7 +91,7 @@ function PresetEditor({ user, printer, fields, preset, onSaved, onCancel }: Edit
         footer={(
           <>
             <span className="status">
-              {chosen === 0 ? "Choose the settings this preset should fix." : `${chosen} setting${chosen === 1 ? "" : "s"} fixed; everything else follows the printer's defaults.`}
+              {chosen === 0 ? "Change the settings this preset should save. The rest follow the printer's defaults." : `Saves ${chosen} setting${chosen === 1 ? "" : "s"}. The rest follow the printer's defaults.`}
             </span>
             <Button onClick={onCancel}>Cancel</Button>
             <Button onClick={() => void checkWithPrinter()} loading={probing} disabled={(validation?.errors.length ?? 0) > 0}>Check with printer</Button>
@@ -103,37 +104,37 @@ function PresetEditor({ user, printer, fields, preset, onSaved, onCancel }: Edit
             <Field label="Name">
               <input className="control" required autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Double-sided draft" />
             </Field>
-            <Field label="Description" hint="Optional. Shown next to the name.">
+            <Field label="Description" hint="Optional. Shown under the name when printing.">
               <input className="control" value={description} onChange={e => setDescription(e.target.value)} />
             </Field>
+            {user.role === "admin" && (
+              <Field label="Who can use it">
+                <select className="control" value={scope} onChange={e => setScope(e.target.value as "global" | "user")}>
+                  <option value="global">Everyone</option>
+                  <option value="user">Only me</option>
+                </select>
+              </Field>
+            )}
           </div>
-          {user.role === "admin" && (
-            <Field label="Who can use it">
-              <select className="control" value={scope} onChange={e => setScope(e.target.value as "global" | "user")}>
-                <option value="global">Everyone</option>
-                <option value="user">Only me</option>
-              </select>
-            </Field>
-          )}
         </div>
         <div className="panel-body">
           <OptionsForm fields={fields.filter(f => !isLayoutOption(f.name))} value={options} onChange={changeOptions} />
           {fields.some(f => isLayoutOption(f.name)) && (
             <LayoutSection as="accordion" fields={fields} value={options} onChange={changeOptions} problems={validation?.layout ?? null} />
           )}
-          <ValidationNotice result={validation} value={options} onApply={changeOptions} />
+          <ValidationNotice result={validation} fields={fields} value={options} onApply={changeOptions} />
           {probe && (probe.accepted
             ? <Notice tone="success">The printer accepted these settings.</Notice>
             : (
                 <Notice tone="warning">
-                  <strong>The printer would not accept this.</strong>
+                  <strong>The printer didn't accept these settings.</strong>
                   {" "}
                   {probe.message ?? probe.status}
                   {Object.keys(probe.unsupported).length > 0 && (
                     <ul className="notice-list">
                       {Object.entries(probe.unsupported).map(([k, v]) => (
                         <li key={k}>
-                          <b>{k}</b>
+                          <b>{optionLabel(fields, k)}</b>
                           :
                           {" "}
                           {v}
@@ -143,7 +144,7 @@ function PresetEditor({ user, printer, fields, preset, onSaved, onCancel }: Edit
                   )}
                 </Notice>
               ))}
-          {error && <Notice tone="error">{error}</Notice>}
+          {error && <Notice tone="error">{plainError(error, fields)}</Notice>}
         </div>
       </Panel>
     </form>
@@ -152,10 +153,16 @@ function PresetEditor({ user, printer, fields, preset, onSaved, onCancel }: Edit
 
 /** Accepts a printmax preset file, or a bare array of presets. */
 function presetsInFile(text: string): PresetExportItem[] {
-  const parsed: unknown = JSON.parse(text);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  }
+  catch {
+    parsed = null;
+  }
   const items = Array.isArray(parsed) ? parsed : (parsed as { presets?: unknown } | null)?.presets;
   if (!Array.isArray(items))
-    throw new TypeError("That file is not a printmax preset export.");
+    throw new TypeError("That file doesn't hold any presets. Choose a .json file exported from this page.");
   return items as PresetExportItem[];
 }
 
@@ -168,16 +175,6 @@ function download(filename: string, data: unknown): void {
   URL.revokeObjectURL(url);
 }
 
-function optionLabel(fields: FormField[], key: string): string {
-  return fields.find(f => f.name === key)?.label ?? key;
-}
-
-function optionValueLabel(fields: FormField[], key: string, value: unknown): string {
-  const field = fields.find(f => f.name === key);
-  const values = Array.isArray(value) ? value : [value];
-  return values.map(v => field?.choices?.find(c => String(c.value) === String(v))?.label ?? String(v)).join(", ");
-}
-
 export function PresetsPage({ user, printers }: Props) {
   const [printer, setPrinterId] = useChosenPrinter(printers);
   const [presets, setPresets] = useState<PresetDto[] | null>(null);
@@ -186,19 +183,29 @@ export function PresetsPage({ user, printers }: Props) {
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<PresetImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const shownRef = useRef(printer?.id);
   const { error, fail, clear } = useAsyncError();
+
+  useEffect(() => {
+    shownRef.current = printer?.id;
+  }, [printer?.id]);
 
   const refresh = useCallback(async () => {
     if (!printer)
       return;
+    // Another printer may be chosen before this one answers.
+    const stillShown = () => shownRef.current === printer.id;
     try {
       const [p, f] = await Promise.all([api.listPresets(printer.id), api.getForm(printer.id)]);
+      if (!stillShown())
+        return;
       setPresets(p);
       setFields(f);
       clear();
     }
     catch (err) {
-      fail(err);
+      if (stillShown())
+        fail(err);
     }
   }, [printer, fail, clear]);
 
@@ -245,13 +252,8 @@ export function PresetsPage({ user, printers }: Props) {
     }
   }
 
-  if (!printer) {
-    return (
-      <Panel>
-        <EmptyState icon={<IconPresets />} title="No printers yet" description="Presets belong to a printer. Add a printer first, then save settings for it here." />
-      </Panel>
-    );
-  }
+  if (!printer)
+    return <NoPrinters isAdmin={user.role === "admin"} purpose="save the settings people use most here" />;
 
   return (
     <div className="stack">
@@ -285,7 +287,7 @@ export function PresetsPage({ user, printers }: Props) {
         {presets !== null && presets.length > 0 && <Button icon={<IconDownload />} onClick={() => void exportAll()}>Export</Button>}
         <Button variant="primary" icon={<IconPlus />} onClick={() => setEditing("new")} disabled={editing === "new"}>New preset</Button>
       </div>
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && <Notice tone="error">{plainError(error, fields)}</Notice>}
       {imported && (
         <Notice tone={imported.imported.length > 0 ? "success" : "warning"}>
           {imported.imported.length === 0 ? "Nothing was imported." : `Imported ${imported.imported.length} preset${imported.imported.length === 1 ? "" : "s"}.`}
@@ -296,7 +298,7 @@ export function PresetsPage({ user, printers }: Props) {
                   <b>{s.name}</b>
                   :
                   {" "}
-                  {s.reason}
+                  {plainError(s.reason, fields)}
                 </li>
               ))}
             </ul>
@@ -327,46 +329,40 @@ export function PresetsPage({ user, printers }: Props) {
                 <EmptyState
                   icon={<IconPresets />}
                   title={`No presets for ${printer.name}`}
-                  description="A preset fixes a few settings, like double-sided and draft quality, so people pick a name instead of options."
+                  description="A preset saves a few settings, like double-sided and draft quality, so people pick a name instead of options."
                   action={<Button variant="primary" icon={<IconPlus />} onClick={() => setEditing("new")}>Create the first preset</Button>}
                 />
               )
             : (
-                <table className="table">
+                <table className="table stacks presets">
                   <thead>
                     <tr>
                       <th>Preset</th>
-                      <th>Who can use it</th>
                       <th>Settings</th>
-                      <th>Status</th>
+                      <th>Who can use it</th>
                       <th className="actions"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {presets.map(p => (
                       <tr key={p.id}>
-                        <td>
+                        <td className="lead">
                           <div className="primary">{p.name}</div>
                           {p.description && <div className="meta">{p.description}</div>}
                         </td>
-                        <td><Badge plain>{p.scope === "global" ? "Everyone" : "Only me"}</Badge></td>
-                        <td>
+                        <td className="settings">
                           <div className="chips">
-                            {Object.entries(p.options).map(([k, v]) => (
-                              <span key={k} className="chip">
-                                {optionLabel(fields, k)}
-                                <b>{optionValueLabel(fields, k, v)}</b>
+                            {presetSettings(fields, p.options).map(({ name, label, value }) => (
+                              <span key={name} className="chip">
+                                {label}
+                                <b>{value}</b>
                               </span>
                             ))}
                             {Object.keys(p.options).length === 0 && <span className="meta">Printer defaults</span>}
                           </div>
+                          <Problems problems={p.problems} fields={fields} />
                         </td>
-                        <td>
-                          {p.problems.length > 0
-                            ? <Badge tone="danger">Needs attention</Badge>
-                            : <Badge tone="success">Ready</Badge>}
-                          {p.problems.length > 0 && <div className="meta danger-text">{p.problems.join("; ")}</div>}
-                        </td>
+                        <td><Badge plain>{p.scope === "global" ? "Everyone" : "Only me"}</Badge></td>
                         <td className="actions">
                           {p.editable && (
                             <>

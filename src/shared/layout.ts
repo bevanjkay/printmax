@@ -346,7 +346,7 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
   { id: "a6", name: "A6 cards", paper: "A3", size: { width: 105, height: 148 }, layout: cutApart(2, 4, true) },
   { id: "a6-full-size", name: "A6 cards, full size", paper: "A3", size: { width: 105, height: 148 }, layout: cutApart(2, 2, false) },
   { id: "business-cards", name: "Business cards", paper: "A3", size: { width: 90, height: 55 }, layout: cutApart(2, 5, false) },
-  { id: "dl", name: "DL", paper: "A3", size: { width: 99, height: 210 }, layout: cutApart(2, 3, true) },
+  { id: "dl", name: "DL flyers", paper: "A3", size: { width: 99, height: 210 }, layout: cutApart(2, 3, true) },
 ];
 
 function points(size: Size): Size {

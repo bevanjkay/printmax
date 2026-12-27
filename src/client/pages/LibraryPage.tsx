@@ -6,9 +6,11 @@ import { BLACK_AND_WHITE, isPrimaryOption } from "../../shared/attributes.js";
 import { isLayoutOption } from "../../shared/layout.js";
 import { api } from "../api.js";
 import { ConfirmButton } from "../components/ConfirmButton.js";
-import { IconChevron, IconLibrary, IconPlus, IconSearch, IconUpload } from "../components/Icons.js";
-import { Badge, Button, Dropzone, EmptyState, Field, Notice, NumberInput, Panel, SkeletonRows } from "../components/ui.js";
+import { IconChevron, IconLibrary, IconPlus, IconSearch } from "../components/Icons.js";
+import { Badge, Button, Dropzone, EmptyState, Field, NoPrinters, Notice, NumberInput, Panel, SkeletonRows } from "../components/ui.js";
+import { Problems } from "../components/Validation.js";
 import { useChosenPrinter } from "../hooks.js";
+import { plainError } from "../problems.js";
 import { sectionOpen, withSection } from "../sections.js";
 import { formatBytes, formatDate, summariseOptions, useAsyncError } from "../util.js";
 
@@ -82,7 +84,7 @@ function GroupField({ printerId, groups, canManage, value, onChange, onCreated, 
   }
 
   return (
-    <Field label="Group" hint={groups.length > 0 ? "Documents are listed under their group." : canManage ? "No groups yet. Add one to file documents under it." : "No groups yet; an admin keeps the list."}>
+    <Field label="Group" hint={groups.length > 0 ? "Documents are listed under their group." : canManage ? "No groups yet. Add one to list documents under it." : "No groups yet. An administrator can add them."}>
       <select
         className="control"
         value={value ?? ""}
@@ -95,7 +97,7 @@ function GroupField({ printerId, groups, canManage, value, onChange, onCreated, 
       >
         <option value="">No group</option>
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-        {canManage && <option value="new">+ Add new…</option>}
+        {canManage && <option value="new">Add a group…</option>}
       </select>
     </Field>
   );
@@ -144,22 +146,27 @@ function Editor({ user, printer, presets, groups, entry, onGroupsChanged, onSave
   return (
     <form onSubmit={submit}>
       <Panel
-        title={entry ? `Edit ${entry.name}` : "Add to the library"}
+        title={entry ? `Edit ${entry.name}` : "Add a document"}
         footer={(
           <>
             <span className="status">{entry ? `${entry.filename} · ${formatBytes(entry.byteSize)}` : "The document is kept until you delete it."}</span>
             <Button onClick={onCancel}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={busy} disabled={!name || (!entry && !file)}>{entry ? "Save" : "Add to library"}</Button>
+            <Button type="submit" variant="primary" loading={busy} disabled={!name || (!entry && !file)}>{entry ? "Save" : "Add document"}</Button>
           </>
         )}
       >
         <div className="panel-body">
-          {!entry && <Dropzone file={file} onFile={setFile} accept="application/pdf,image/png,image/jpeg" />}
+          {!entry && (
+            <div className="field">
+              <span className="field-label">Document</span>
+              <Dropzone file={file} onFile={setFile} accept="application/pdf,image/png,image/jpeg" />
+            </div>
+          )}
           <div className="two-col">
             <Field label="Name">
               <input className="control" required autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sunday bulletin" />
             </Field>
-            <Field label="Print with" hint={presets.length === 0 ? "No presets for this printer; the printer's defaults apply." : "The preset as it is when you print, so later fixes to it flow through."}>
+            <Field label="Preset" hint={presets.length === 0 ? "No presets for this printer yet, so it prints with the printer's defaults." : "Later changes to the preset apply to this document too."}>
               <select className="control" value={presetId ?? ""} onChange={e => setPresetId(e.target.value ? Number(e.target.value) : null)}>
                 <option value="">Printer defaults</option>
                 {presets.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -185,7 +192,7 @@ function Editor({ user, printer, presets, groups, entry, onGroupsChanged, onSave
               </Field>
             )}
           </div>
-          {error && <Notice tone="error">{error}</Notice>}
+          {error && <Notice tone="error">{plainError(error)}</Notice>}
         </div>
       </Panel>
     </form>
@@ -259,15 +266,15 @@ function GroupManager({ printer, groups, onChanged, onClose, onError }: GroupMan
                       <ConfirmButton
                         size="sm"
                         label="Delete"
-                        confirmLabel={group.documentCount > 0 ? `Delete? ${documentCount(group.documentCount)} become ungrouped` : "Delete group?"}
+                        confirmLabel="Delete it?"
                         onConfirm={() => void run(() => api.deleteLibraryGroup(group.id))}
                       />
                     </>
                   )}
             </li>
           ))}
-          {groups.length === 0 && <li className="meta">No groups yet. Documents stay in one flat list until you add one.</li>}
         </ul>
+        <p className="help">{groups.length === 0 ? "No groups yet. Documents stay in one list until you add one." : "Deleting a group keeps its documents. They move to Ungrouped."}</p>
         <form
           className="inline-form"
           onSubmit={async (e) => {
@@ -418,13 +425,8 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
     }
   }
 
-  if (!printer) {
-    return (
-      <Panel>
-        <EmptyState icon={<IconLibrary />} title="No printers yet" description="Library entries belong to a printer. Add a printer first." />
-      </Panel>
-    );
-  }
+  if (!printer)
+    return <NoPrinters isAdmin={user.role === "admin"} purpose="keep the documents you print often here" />;
 
   const primaryNames = fields.filter(f => isPrimaryOption(f.name) || isLayoutOption(f.name)).map(f => f.name);
   const trimmed = query.trim().toLowerCase();
@@ -461,7 +463,7 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
           </Button>
         )}
         <div className="spacer" />
-        {user.role === "admin" && <Button onClick={() => setManaging(m => !m)}>Groups</Button>}
+        {user.role === "admin" && <Button aria-expanded={managing} onClick={() => setManaging(m => !m)}>Edit groups</Button>}
         <Button variant="primary" icon={<IconPlus />} onClick={() => setEditing("new")} disabled={editing === "new"}>Add document</Button>
       </div>
       <input
@@ -478,7 +480,7 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
             setReplacing(null);
         }}
       />
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && <Notice tone="error">{plainError(error, fields)}</Notice>}
       {printed && <Notice tone="success">{printed}</Notice>}
 
       {managing && (
@@ -517,7 +519,7 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
                 <EmptyState
                   icon={<IconLibrary />}
                   title={`Nothing in the library for ${printer.name}`}
-                  description="Keep the documents you print regularly here with the preset they use. Add one now, or use Save to Library on any job in the Jobs list."
+                  description="Keep the documents you print often here, with the preset they use. Add one now, or use Save to Library on any job under Jobs."
                   action={<Button variant="primary" icon={<IconPlus />} onClick={() => setEditing("new")}>Add the first document</Button>}
                 />
               )
@@ -531,14 +533,13 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
                   />
                 )
               : (
-                  <table className="table library">
+                  <table className="table stacks library">
                     <thead>
                       <tr>
                         <th>Document</th>
-                        <th>Prints as</th>
+                        <th>Preset</th>
                         <th>Who can use it</th>
                         <th>Last printed</th>
-                        <th>Status</th>
                         <th className="actions"><span className="sr-only">Actions</span></th>
                       </tr>
                     </thead>
@@ -547,7 +548,7 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
                         <Fragment key={section.key}>
                           {groups.length > 0 && (
                             <tr className="group-row">
-                              <th colSpan={6} scope="colgroup">
+                              <th colSpan={5} scope="colgroup">
                                 <button
                                   type="button"
                                   className="group-toggle"
@@ -562,26 +563,23 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
                             </tr>
                           )}
                           {isOpen(section) && section.items.length === 0 && (
-                            <tr><td className="meta" colSpan={6}>Nothing filed here yet.</td></tr>
+                            <tr><td className="meta" colSpan={5}>No documents in this group yet.</td></tr>
                           )}
                           {(groups.length === 0 || isOpen(section)) && section.items.map(entry => (
                             <tr key={entry.id}>
-                              <td className="document">
+                              <td className="lead">
                                 <div className="primary">{entry.name}</div>
                                 <div className="meta">{`${entry.filename} · ${formatBytes(entry.byteSize)}`}</div>
                               </td>
-                              <td className="prints-as">
+                              <td className="settings">
                                 <div>{entry.presetName ?? (entry.presetId === null && Object.keys(entry.effectiveOptions).length === 0 ? "Printer defaults" : "Saved settings")}</div>
                                 <div className="meta">{summariseOptions(fields, entry.effectiveOptions, primaryNames, { changesOnly: true })}</div>
+                                <Problems problems={entry.problems} fields={fields} />
                               </td>
                               <td className="scope"><Badge plain>{entry.scope === "global" ? "Everyone" : "Only me"}</Badge></td>
-                              <td className="meta num last-printed">
+                              <td className="meta num" data-label="Last printed">
                                 {entry.lastPrintedAt ? formatDate(entry.lastPrintedAt) : "Never"}
-                                {entry.printCount > 0 && <div className="meta">{`${entry.printCount} ${entry.printCount === 1 ? "time" : "times"}`}</div>}
-                              </td>
-                              <td className="status">
-                                {entry.problems.length > 0 ? <Badge tone="danger">Needs attention</Badge> : <Badge tone="success">Ready</Badge>}
-                                {entry.problems.length > 0 && <div className="meta danger-text">{entry.problems.join("; ")}</div>}
+                                {entry.printCount > 0 && <div className="meta">{`Printed ${entry.printCount === 1 ? "once" : `${entry.printCount} times`}`}</div>}
                               </td>
                               <td className="actions">
                                 {printing === entry.id
@@ -591,7 +589,7 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
                                         blackAndWhiteField={entry.documentFormat === "application/pdf" || printer.printMode === "postscript" ? fields.find(f => f.name === BLACK_AND_WHITE) : undefined}
                                         onDone={() => {
                                           setPrinting(null);
-                                          setPrinted(`${entry.name} is queued. Watch it under Jobs.`);
+                                          setPrinted(`${entry.name} is on its way to ${printer.name}. Follow it under Jobs.`);
                                           onPrinted();
                                           void refresh();
                                         }}
@@ -621,7 +619,6 @@ export function LibraryPage({ user, printers, onPrinted }: Props) {
                                             <Button size="sm" onClick={() => setEditing(entry)}>Edit</Button>
                                             <Button
                                               size="sm"
-                                              icon={<IconUpload />}
                                               onClick={() => {
                                                 setReplacing(entry.id);
                                                 fileRef.current?.click();

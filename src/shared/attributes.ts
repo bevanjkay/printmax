@@ -14,7 +14,7 @@ export interface AttributeUi {
 
 export const ATTRIBUTE_UI: Record<string, AttributeUi> = {
   "copies": { label: "Copies", widget: "number" },
-  "sides": { label: "Duplex", widget: "select" },
+  "sides": { label: "Sides", widget: "select" },
   "print-color-mode": { label: "Colour", widget: "select" },
   "media": { label: "Paper size", widget: "select" },
   "media-source": { label: "Tray", widget: "select" },

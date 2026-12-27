@@ -10,14 +10,14 @@ import { IconAlert, IconCheck, IconChevron, IconInfo, Spinner } from "../compone
 import { JobsTable } from "../components/JobsTable.js";
 import { LayoutSection, Quantity } from "../components/LayoutOptions.js";
 import { OptionsForm } from "../components/OptionsForm.js";
-import { Button, Dropzone, EmptyState, Field, Notice, Panel, SkeletonRows, StateBadge } from "../components/ui.js";
+import { Button, Dropzone, EmptyState, Field, NoPrinters, Notice, Panel, SkeletonRows, StateBadge } from "../components/ui.js";
 import { ValidationNotice } from "../components/Validation.js";
 import { useChosenPrinter, useJobs } from "../hooks.js";
+import { plainError } from "../problems.js";
 import { defaultsFrom, describeDocument, describeReason, jobReasons, remember, remembered, stateTone, summariseOptions, useAsyncError, useDebounced, useWarnBeforeLeaving } from "../util.js";
 
 interface Props {
   printers: PrinterDto[];
-  loading: boolean;
   jobsKey: number;
   isAdmin: boolean;
   onSubmitted: () => void;
@@ -161,7 +161,7 @@ function JobForm({ printer, printers, file, isAdmin, phase, onPrinterChange, onS
                 <span key={r.text} className={r.severity === "error" ? "danger-text" : r.severity === "warning" ? "warning-text" : "muted"}>{r.text}</span>
               ))}
             </div>
-            {stopped && <Notice tone="warning">This printer reports it is stopped. You can queue the job; it prints when the printer recovers.</Notice>}
+            {stopped && <Notice tone="warning">This printer has stopped. You can still send the job; it prints once the printer is running again.</Notice>}
           </div>
           <Quantity fields={all} value={options} onChange={setOptions} pages={documentInfo?.pages ?? null} />
         </div>
@@ -174,13 +174,13 @@ function JobForm({ printer, printers, file, isAdmin, phase, onPrinterChange, onS
               <>
                 {hasPresets && (
                   <div className="field">
-                    <span className="field-label">How to print it</span>
+                    <span className="field-label">Preset</span>
                     <div className="preset-list" role="radiogroup" aria-label="Preset">
                       {presets.map(p => (
                         <label key={p.id} className={`preset-card${presetId === p.id ? " active" : ""}${p.problems.length > 0 ? " unavailable" : ""}`}>
                           <input type="radio" name="preset" value={p.id} checked={presetId === p.id} disabled={p.problems.length > 0} onChange={() => choosePreset(p.id)} />
                           <strong>{p.name}</strong>
-                          <span>{p.problems.length > 0 ? "Needs attention; ask an admin" : (summariseOptions(fields, p.options, summaryNames, { changesOnly: true }) || "Printer defaults")}</span>
+                          <span>{p.problems.length > 0 ? (isAdmin ? "Needs attention; fix it under Presets" : "Needs attention; ask an administrator") : (summariseOptions(fields, p.options, summaryNames, { changesOnly: true }) || "Printer defaults")}</span>
                           {p.problems.length === 0 && p.description && <span className="note">{p.description}</span>}
                         </label>
                       ))}
@@ -214,7 +214,7 @@ function JobForm({ printer, printers, file, isAdmin, phase, onPrinterChange, onS
                         <summary>
                           <IconChevron className="icon chev" />
                           More options
-                          <span className="disclosure-note">{`· ${more.length} more`}</span>
+                          <span className="disclosure-note">{`· ${more.length} ${more.length === 1 ? "option" : "options"}`}</span>
                         </summary>
                         <div className="disclosure-body">
                           <OptionsForm fields={more} value={options} onChange={setOptions} />
@@ -236,7 +236,7 @@ function JobForm({ printer, printers, file, isAdmin, phase, onPrinterChange, onS
                     <summary>
                       <IconChevron className="icon chev" />
                       Adjust this job
-                      <span className="disclosure-note">· changes apply to this print only</span>
+                      <span className="disclosure-note">· for this print only</span>
                     </summary>
                     <div className="disclosure-body">
                       <OptionsForm fields={adjustable} value={options} onChange={setOptions} />
@@ -245,8 +245,8 @@ function JobForm({ printer, printers, file, isAdmin, phase, onPrinterChange, onS
                 )}
                 {hasPresets && preset !== null && layoutSection}
 
-                <ValidationNotice result={validation} value={options} onApply={setOptions} />
-                {error && <Notice tone="error">{error}</Notice>}
+                <ValidationNotice result={validation} fields={fields} value={options} onApply={setOptions} />
+                {error && <Notice tone="error">{plainError(error, fields)}</Notice>}
               </>
             )}
       </div>
@@ -256,7 +256,7 @@ function JobForm({ printer, printers, file, isAdmin, phase, onPrinterChange, onS
           {!file
             ? "Add a document above to print."
             : blocked
-              ? "Fix the combination above to print."
+              ? "Fix the problem above to print."
               : summary ? `Will print ${summary}.` : "Ready to print."}
         </span>
         <Button type="submit" variant="primary" size="lg" disabled={!file || blocked || !fields}>Print</Button>
@@ -270,7 +270,7 @@ function SentJob({ job, printerName, onTryAgain, onChangeSettings, onPrintAnothe
   const [retrying, setRetrying] = useState(false);
   const { error, fail } = useAsyncError();
   const tone = stateTone(job.state, job.stateReasons);
-  const why = [...jobReasons(job.stateReasons), job.stateMessage, job.error].filter(Boolean).join(" · ");
+  const why = [...jobReasons(job.stateReasons), job.stateMessage, job.error && plainError(job.error)].filter(Boolean).join(" · ");
   const failed = tone === "danger";
   const outcome = failed
     ? { icon: <IconAlert className="icon danger-text" />, title: "The printer couldn't print this", lede: `${job.filename} didn't print on ${printerName}.` }
@@ -291,7 +291,7 @@ function SentJob({ job, printerName, onTryAgain, onChangeSettings, onPrintAnothe
             <StateBadge state={job.state} reasons={job.stateReasons} />
             {why && <span className={failed ? "danger-text" : tone === "warning" ? "warning-text" : "muted"}>{why}</span>}
           </span>
-          {error && <span className="empty-meta danger-text">{error}</span>}
+          {error && <span className="empty-meta danger-text">{plainError(error)}</span>}
         </>
       )}
       action={(
@@ -320,7 +320,7 @@ function SentJob({ job, printerName, onTryAgain, onChangeSettings, onPrintAnothe
   );
 }
 
-export function PrintPage({ printers, loading, jobsKey, isAdmin, onSubmitted, onGoToJobs }: Props) {
+export function PrintPage({ printers, jobsKey, isAdmin, onSubmitted, onGoToJobs }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("form");
   const [submitted, setSubmitted] = useState<JobDto | null>(null);
@@ -364,19 +364,8 @@ export function PrintPage({ printers, loading, jobsKey, isAdmin, onSubmitted, on
     printAnother(true);
   }
 
-  if (loading)
-    return <Panel><SkeletonRows rows={4} /></Panel>;
-
-  if (!printer) {
-    return (
-      <Panel>
-        <div className="empty">
-          <h3>No printers yet</h3>
-          <p>An administrator adds printers under Printers. Once one exists, this page is where you print.</p>
-        </div>
-      </Panel>
-    );
-  }
+  if (!printer)
+    return <NoPrinters isAdmin={isAdmin} purpose="print to it from here" />;
 
   return (
     <div className="stack">

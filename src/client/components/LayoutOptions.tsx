@@ -5,6 +5,7 @@ import type { OptionValues } from "./OptionsForm.js";
 import { useId, useState } from "react";
 import { mediaSize, paperChoice } from "../../shared/attributes.js";
 import { arrangementOptions, describeLayout, describeTemplate, hasRoom, LAYOUT, LAYOUT_LIMITS, LAYOUT_TEMPLATES, layoutFrom, NO_LAYOUT_OPTIONS, PAGES_PER_SHEET, placePages, readLayout, sameArrangement, sheetFor, templatePaper, templatePiece } from "../../shared/layout.js";
+import { plainError } from "../problems.js";
 import { IconChevron } from "./Icons.js";
 import { OptionsForm } from "./OptionsForm.js";
 import { Button, Notice, NumberInput } from "./ui.js";
@@ -166,8 +167,8 @@ function Choices({ fields, value, onChange }: Pick<Props, "fields" | "value" | "
             }))}
           </div>
           {stillSwitched
-            ? <span className="field-hint" role="status">{`Paper size is now A3. A pages per sheet choice above puts ${paperBefore ?? "the printer's own paper"} back.`}</span>
-            : <span className="field-hint">Each fills the sheet with one page over and over, and switches the paper to A3.</span>}
+            ? <span className="field-hint" role="status">{`Paper size is now A3. Choosing a pages per sheet option above changes it back to ${paperBefore ?? "the printer's default"}.`}</span>
+            : <span className="field-hint">Each repeats one page to fill the sheet, and changes the paper size to A3.</span>}
         </div>
       )}
     </div>
@@ -175,7 +176,7 @@ function Choices({ fields, value, onChange }: Pick<Props, "fields" | "value" | "
 }
 
 /** What is wrong with the layout, beside the layout, with the way out where there is one. */
-function LayoutProblems({ value, onChange, problems }: Pick<Props, "value" | "onChange" | "problems">) {
+function LayoutProblems({ fields, value, onChange, problems }: Pick<Props, "fields" | "value" | "onChange" | "problems">) {
   if (!problems)
     return null;
   if (problems.errors.length > 0) {
@@ -183,7 +184,7 @@ function LayoutProblems({ value, onChange, problems }: Pick<Props, "value" | "on
       <div className="layout-problems">
         <Notice tone="error">
           <strong>This layout can't be printed.</strong>
-          <ul>{problems.errors.map(e => <li key={e}>{e}</li>)}</ul>
+          <ul>{problems.errors.map(e => <li key={e}>{plainError(e, fields)}</li>)}</ul>
         </Notice>
       </div>
     );
@@ -279,7 +280,7 @@ export function LayoutSection({ fields, value, onChange, document = null, proble
   const trouble = problems && problems.errors.length > 0
     ? <span className="disclosure-flag danger-text">· can't print</span>
     : problems && problems.warnings.length > 0 ? <span className="disclosure-flag warning-text">· check the fit</span> : null;
-  const notice = <LayoutProblems value={value} onChange={onChange} problems={problems} />;
+  const notice = <LayoutProblems fields={fields} value={value} onChange={onChange} problems={problems} />;
   const body = (
     <>
       <Choices fields={fields} value={value} onChange={onChange} />

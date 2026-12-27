@@ -3,7 +3,7 @@ import type { AuthState, PrinterDto, UserDto } from "../shared/types.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { IconJobs, IconLibrary, IconLogout, IconPresets, IconPrinter, IconSliders, IconUser, IconUsers } from "./components/Icons.js";
-import { BrandMark, Notice } from "./components/ui.js";
+import { BrandMark, Notice, Panel, SkeletonRows } from "./components/ui.js";
 import { AccountPage } from "./pages/AccountPage.js";
 import { AdminPrintersPage } from "./pages/AdminPrintersPage.js";
 import { JobsPage } from "./pages/JobsPage.js";
@@ -23,15 +23,17 @@ interface PageDef {
   description: string;
   icon: ReactNode;
   admin?: boolean;
+  /** Shows nothing true until the printers have arrived. */
+  needsPrinters?: boolean;
 }
 
 const PAGES: PageDef[] = [
-  { id: "print", label: "Print", title: "Print", description: "Send a document to a printer.", icon: <IconPrinter /> },
+  { id: "print", label: "Print", title: "Print", description: "Send a document to a printer.", icon: <IconPrinter />, needsPrinters: true },
   { id: "jobs", label: "Jobs", title: "Jobs", description: "Everything printed, and what the printer said about it.", icon: <IconJobs /> },
-  { id: "presets", label: "Presets", title: "Presets", description: "Saved settings to pick instead of choosing options each time.", icon: <IconPresets /> },
-  { id: "library", label: "Library", title: "Library", description: "Documents kept for good, each with its preset, so printing them again is one click.", icon: <IconLibrary /> },
-  { id: "printers", label: "Printers", title: "Printers", description: "Add printers and check what they can do.", icon: <IconSliders />, admin: true },
-  { id: "users", label: "Users", title: "Users", description: "Who can sign in, and who can administer.", icon: <IconUsers />, admin: true },
+  { id: "presets", label: "Presets", title: "Presets", description: "Saved settings to pick instead of choosing options each time.", icon: <IconPresets />, needsPrinters: true },
+  { id: "library", label: "Library", title: "Library", description: "Documents you print often, kept with their preset and ready to print again.", icon: <IconLibrary />, needsPrinters: true },
+  { id: "printers", label: "Printers", title: "Printers", description: "Add printers and check what they can do.", icon: <IconSliders />, admin: true, needsPrinters: true },
+  { id: "users", label: "Users", title: "Users", description: "Who can sign in, and who is an administrator.", icon: <IconUsers />, admin: true },
   { id: "account", label: "Account", title: "Account", description: "Your sign-in details and API tokens.", icon: <IconUser /> },
 ];
 
@@ -103,6 +105,7 @@ function Shell({ user, onSignedOut }: { user: UserDto; onSignedOut: () => void }
   const current = pages.find(p => p.id === page) ?? pages[0]!;
   const pending = (printers ?? []).reduce((n, p) => n + p.pendingChanges, 0);
   const list = printers ?? [];
+  const waiting = printers === null && current.needsPrinters;
 
   // A page change moves focus to its heading, so keyboard and screen reader users land where the new content starts.
   useEffect(() => {
@@ -155,10 +158,10 @@ function Shell({ user, onSignedOut }: { user: UserDto; onSignedOut: () => void }
             </div>
           </div>
           {error && <Notice tone="error">{error}</Notice>}
-          {current.id === "print" && (
+          {waiting && !error && <Panel><SkeletonRows rows={4} /></Panel>}
+          {current.id === "print" && !waiting && (
             <PrintPage
               printers={list}
-              loading={printers === null}
               jobsKey={jobsKey}
               isAdmin={user.role === "admin"}
               onSubmitted={() => setJobsKey(k => k + 1)}
@@ -168,9 +171,9 @@ function Shell({ user, onSignedOut }: { user: UserDto; onSignedOut: () => void }
             />
           )}
           {current.id === "jobs" && <JobsPage user={user} refreshKey={jobsKey} />}
-          {current.id === "presets" && <PresetsPage user={user} printers={list} />}
-          {current.id === "library" && <LibraryPage user={user} printers={list} onPrinted={() => setJobsKey(k => k + 1)} />}
-          {current.id === "printers" && user.role === "admin" && <AdminPrintersPage printers={list} onChanged={refreshPrinters} />}
+          {current.id === "presets" && !waiting && <PresetsPage user={user} printers={list} />}
+          {current.id === "library" && !waiting && <LibraryPage user={user} printers={list} onPrinted={() => setJobsKey(k => k + 1)} />}
+          {current.id === "printers" && !waiting && user.role === "admin" && <AdminPrintersPage printers={list} onChanged={refreshPrinters} />}
           {current.id === "users" && user.role === "admin" && <UsersPage me={user} />}
           {current.id === "account" && <AccountPage user={user} />}
         </main>

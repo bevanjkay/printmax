@@ -34,7 +34,7 @@ describe("buildForm", () => {
   it("builds choices from -supported and the initial value from -default", () => {
     expect(byName.sides).toEqual({
       name: "sides",
-      label: "Duplex",
+      label: "Sides",
       widget: "select",
       choices: [
         { value: "one-sided", label: "Single-sided" },
