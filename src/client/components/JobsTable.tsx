@@ -3,9 +3,10 @@ import type { JobDto } from "../../shared/types.js";
 import { useEffect, useRef, useState } from "react";
 import { ACTIVE_JOB_STATES } from "../../shared/types.js";
 import { api } from "../api.js";
+import { plainError } from "../problems.js";
 import { formatDate, formatTime, jobReasons, useAsyncError } from "../util.js";
 import { ConfirmButton } from "./ConfirmButton.js";
-import { IconInbox, IconLibrary, IconRefresh } from "./Icons.js";
+import { IconInbox } from "./Icons.js";
 import { Button, EmptyState, Notice, NumberInput, SkeletonRows, StateBadge } from "./ui.js";
 
 /** Same document, same settings, a chosen number of copies: proof one, then run the rest. */
@@ -73,6 +74,13 @@ function Keep({ job, canShare, onDone, onError }: { job: JobDto; canShare: boole
   );
 }
 
+/** "Tried 3 times. Trying again at 9:41 am." */
+function retrying({ state, attempts, nextAttemptAt }: JobDto): string | null {
+  if (state !== "retrying" || !nextAttemptAt)
+    return null;
+  return `Tried ${attempts === 1 ? "once" : `${attempts} times`}. Trying again at ${formatTime(nextAttemptAt)}.`;
+}
+
 /** "12 of 40 pages printed", or just the count when the printer doesn't know the total. */
 function pagesPrinted({ impressions, impressionsCompleted: done }: JobDto): string | null {
   if (!done)
@@ -123,21 +131,20 @@ export function JobsTable({ jobs, error, showUser, canShare = false, onChanged, 
 
   return (
     <div className="stack">
-      {(error || actionError) && <Notice tone="error">{error ?? actionError}</Notice>}
+      {(error || actionError) && <Notice tone="error">{plainError(error ?? actionError ?? "")}</Notice>}
       {kept && <Notice tone="success">{`${kept} is in the Library.`}</Notice>}
       <div className="table-wrap">
         {jobs.length === 0
           ? <EmptyState icon={<IconInbox />} title={emptyTitle} description={emptyDescription} />
           : (
-              <table className="table jobs">
+              <table className="table stacks jobs">
                 <thead>
                   <tr>
                     <th className="num">#</th>
                     <th>Document</th>
+                    <th>Status</th>
                     {showUser && <th>User</th>}
                     <th>Printer</th>
-                    <th>State</th>
-                    <th>Printer said</th>
                     <th>Created</th>
                     <th className="actions"><span className="sr-only">Actions</span></th>
                   </tr>
@@ -149,25 +156,25 @@ export function JobsTable({ jobs, error, showUser, canShare = false, onChanged, 
                     const detail = [
                       ...jobReasons(job.stateReasons),
                       job.stateMessage,
-                      job.state === "retrying" && job.nextAttemptAt ? `Trying again at ${formatTime(job.nextAttemptAt)} (${job.attempts} so far)` : null,
                       pagesPrinted(job),
                     ].filter(Boolean).join(" · ");
                     const copies = Number(job.options.copies ?? 1) || 1;
-                    const keywords = [job.ippJobId !== null ? `IPP job ${job.ippJobId}` : null, ...job.stateReasons].filter(Boolean).join(" · ");
+                    const keywords = [job.ippJobId !== null ? `IPP job ${job.ippJobId}` : null, ...job.stateReasons, job.error].filter(Boolean).join(" · ");
                     return (
                       <tr key={job.id} className={isNew ? "new" : undefined}>
                         <td className="num id muted">{job.id}</td>
-                        <td className="document">
+                        <td className="lead">
                           <div className="primary">{job.filename}</div>
                           <div className="meta">{[`${copies} ${copies === 1 ? "copy" : "copies"}`, job.presetName].filter(Boolean).join(" · ")}</div>
                         </td>
+                        <td className="status" title={keywords || undefined}>
+                          <StateBadge state={job.state} reasons={job.stateReasons} />
+                          {detail && <div className="meta">{detail}</div>}
+                          {job.error && <div className="meta">{plainError(job.error)}</div>}
+                          {retrying(job) && <div className="meta">{retrying(job)}</div>}
+                        </td>
                         {showUser && <td className="user">{job.userName ?? "—"}</td>}
                         <td className="printer">{job.printerName ?? job.printerId}</td>
-                        <td className="state"><StateBadge state={job.state} reasons={job.stateReasons} /></td>
-                        <td className="meta" title={keywords || undefined}>
-                          {detail || (job.error ? null : "—")}
-                          {job.error && <div className="danger-text">{job.error}</div>}
-                        </td>
                         <td className="meta num created">{formatDate(job.createdAt)}</td>
                         <td className="actions">
                           {keeping === job.id && (
@@ -203,7 +210,6 @@ export function JobsTable({ jobs, error, showUser, canShare = false, onChanged, 
                               {job.fileRetained && (
                                 <Button
                                   size="sm"
-                                  icon={<IconRefresh />}
                                   onClick={() => {
                                     clear();
                                     setReprinting(job.id);
@@ -215,7 +221,6 @@ export function JobsTable({ jobs, error, showUser, canShare = false, onChanged, 
                               {job.fileRetained && (
                                 <Button
                                   size="sm"
-                                  icon={<IconLibrary />}
                                   onClick={() => {
                                     clear();
                                     setKept(null);
@@ -226,7 +231,7 @@ export function JobsTable({ jobs, error, showUser, canShare = false, onChanged, 
                                 </Button>
                               )}
                               {(ACTIVE_JOB_STATES as readonly string[]).includes(job.state) && (
-                                <ConfirmButton size="sm" label="Cancel job" confirmLabel="Stop it?" onConfirm={() => void cancel(job.id)} />
+                                <ConfirmButton size="sm" label="Cancel job" confirmLabel="Cancel it?" onConfirm={() => void cancel(job.id)} />
                               )}
                             </>
                           )}

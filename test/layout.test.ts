@@ -150,7 +150,7 @@ describe("ready-made layouts", () => {
       "A6 cards: 8 per A3, at 96% of full size",
       "A6 cards, full size: 4 per A3",
       "Business cards: 10 per A3, full size",
-      "DL: 6 per A3, at 95% of full size",
+      "DL flyers: 6 per A3, at 95% of full size",
     ]);
   });
 

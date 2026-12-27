@@ -95,26 +95,28 @@ function ApiTokens() {
       {tokens === null
         ? <div className="panel-body"><SkeletonRows rows={2} /></div>
         : tokens.length > 0 && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Created</th>
-                <th>Last used</th>
-                <th className="actions"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {tokens.map(t => (
-                <tr key={t.id}>
-                  <td className="primary">{t.name}</td>
-                  <td className="meta">{formatDate(t.createdAt)}</td>
-                  <td className="meta">{t.lastUsedAt ? formatDate(t.lastUsedAt) : "Never"}</td>
-                  <td className="actions"><ConfirmButton size="sm" label="Revoke" confirmLabel="Revoke?" onConfirm={() => void revoke(t)} /></td>
+          <div className="table-flush">
+            <table className="table stacks one-line">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Created</th>
+                  <th>Last used</th>
+                  <th className="actions"><span className="sr-only">Actions</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {tokens.map(t => (
+                  <tr key={t.id}>
+                    <td className="lead primary">{t.name}</td>
+                    <td className="meta" data-label="Created">{formatDate(t.createdAt)}</td>
+                    <td className="meta" data-label="Last used">{t.lastUsedAt ? formatDate(t.lastUsedAt) : "Never"}</td>
+                    <td className="actions"><ConfirmButton size="sm" label="Revoke" confirmLabel="Revoke it?" onConfirm={() => void revoke(t)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
     </Panel>
   );

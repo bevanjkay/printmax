@@ -1,5 +1,6 @@
 import type { FormChoice, FormField } from "../../shared/types.js";
 import { useId, useState } from "react";
+import { keywordLabel } from "../../shared/attributes.js";
 import { IconChevron, IconPlus } from "./Icons.js";
 import { Field, NumberInput } from "./ui.js";
 
@@ -10,8 +11,14 @@ interface Props {
   value: OptionValues;
   onChange: (next: OptionValues) => void;
   disabled?: boolean;
-  /** Render two- or three-way choices as toggles and copies as a stepper; for the quick-options row. */
+  /** Render short two- or three-way choices as toggles and copies as a stepper; for the quick-options row. */
   friendly?: boolean;
+}
+
+/** Whether every label fits its button on one line in the narrowest column the form allows; past that, a list reads better. */
+function fitsSegments(choices: FormChoice[]): boolean {
+  const longest = Math.max(...choices.map(c => c.label.length));
+  return (choices.length === 2 && longest <= 13) || (choices.length === 3 && longest <= 8);
 }
 
 function Segmented({ choices, value, labelledBy, disabled, onChange }: { choices: FormChoice[]; value: string; labelledBy: string; disabled?: boolean; onChange: (v: string) => void }) {
@@ -52,6 +59,20 @@ function sections(fields: FormField[]): Map<string, FormField[]> {
   return out;
 }
 
+/** The choices, and any value already chosen that the printer no longer lists, so it can be seen and taken off. */
+function offered(field: FormField, selected: string[]): FormChoice[] {
+  const choices = field.choices ?? [];
+  const dropped = selected.filter(v => !choices.some(c => String(c.value) === v));
+  return [...choices, ...dropped.map(v => ({ value: v, label: `${keywordLabel(v)} (not available)` }))];
+}
+
+/** What an option left alone comes to. */
+function unset(field: FormField): string {
+  const choice = field.choices?.find(c => String(c.value) === String(field.default));
+  const value = choice?.label ?? (field.widget === "number" ? field.default : undefined);
+  return value === undefined ? "Printer default" : `Default: ${value}`;
+}
+
 /** The generated option editor: one control per printer-reported job attribute. */
 export function OptionsForm({ fields, value, onChange, disabled, friendly }: Props) {
   // Sections start collapsed; the header's "N set" count says what is inside. Once the reader
@@ -76,29 +97,30 @@ export function OptionsForm({ fields, value, onChange, disabled, friendly }: Pro
       return null; // nothing to decide
     switch (f.widget) {
       case "select":
-        if (friendly && f.choices && f.choices.length >= 2 && f.choices.length <= 3) {
+        if (friendly && f.choices && fitsSegments(f.choices)) {
           return (
             <div key={f.name} className="field">
               <span className="field-label" id={labelId(f)}>{f.label}</span>
               <Segmented choices={f.choices} value={String(current ?? f.default ?? "")} labelledBy={labelId(f)} disabled={disabled} onChange={v => set(f.name, v)} />
+              {f.help && <span className="field-hint">{f.help}</span>}
             </div>
           );
         }
         return (
           <Field key={f.name} label={f.label} hint={f.help}>
             <select className="control" disabled={disabled} value={String(current ?? "")} onChange={e => set(f.name, e.target.value)}>
-              {current === undefined && <option value="">Printer default</option>}
-              {f.choices?.map(c => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}
+              {current === undefined && <option value="">{unset(f)}</option>}
+              {offered(f, current === undefined ? [] : [String(current)]).map(c => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}
             </select>
           </Field>
         );
       case "multiselect": {
         const selected = Array.isArray(current) ? current.map(String) : current === undefined ? [] : [String(current)];
         return (
-          <div key={f.name} className="field">
+          <div key={f.name} className="field wide">
             <span className="field-label" id={labelId(f)}>{f.label}</span>
             <div className="check-group" role="group" aria-labelledby={labelId(f)}>
-              {f.choices?.map(c => (
+              {offered(f, selected).map(c => (
                 <label key={String(c.value)} className="check">
                   <input
                     type="checkbox"
@@ -135,6 +157,7 @@ export function OptionsForm({ fields, value, onChange, disabled, friendly }: Pro
               disabled={disabled}
               min={f.min}
               max={f.max}
+              placeholder={unset(f)}
               value={current === undefined ? "" : Number(current)}
               onChange={e => set(f.name, e.target.value === "" ? "" : Number(e.target.value))}
             />

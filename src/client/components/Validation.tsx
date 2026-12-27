@@ -1,15 +1,30 @@
-import type { ValidationResult } from "../../shared/types.js";
+import type { FormField, ValidationResult } from "../../shared/types.js";
 import type { OptionValues } from "./OptionsForm.js";
-import { Button, Notice } from "./ui.js";
+import { plainError } from "../problems.js";
+import { Badge, Button, Notice } from "./ui.js";
 
 interface Props {
   result: ValidationResult | null;
+  /** The printer's form, for the names people know its options by. */
+  fields: FormField[];
   value: OptionValues;
   onApply: (resolved: OptionValues) => void;
 }
 
+/** Why something saved can't be printed as it stands, beside the settings that are to blame; nothing when it can. */
+export function Problems({ problems, fields }: { problems: string[]; fields: FormField[] }) {
+  if (problems.length === 0)
+    return null;
+  return (
+    <div className="problems">
+      <Badge tone="danger">Needs attention</Badge>
+      {problems.map(p => <div key={p} className="meta">{plainError(p, fields)}</div>)}
+    </div>
+  );
+}
+
 /** Validation problems from the printer's capabilities, with the printer's own resolver as a one-click fix. */
-export function ValidationNotice({ result, value, onApply }: Props) {
+export function ValidationNotice({ result, fields, value, onApply }: Props) {
   if (!result)
     return null;
   // What is wrong with the layout is said beside the layout, in its own words, not as the printer's objection.
@@ -30,9 +45,9 @@ export function ValidationNotice({ result, value, onApply }: Props) {
   const canFix = JSON.stringify(result.resolved) !== JSON.stringify(value);
   return (
     <Notice tone="error">
-      <strong>The printer can't do this combination.</strong>
+      <strong>The printer can't print with these settings.</strong>
       <ul>
-        {errors.map(e => <li key={e}>{e}</li>)}
+        {errors.map(e => <li key={e}>{plainError(e, fields)}</li>)}
       </ul>
       {canFix && <Button size="sm" onClick={() => onApply(result.resolved)}>Apply the printer's suggested fix</Button>}
     </Notice>

@@ -126,7 +126,7 @@ function blackAndWhiteField(profile: PrinterProfile): FormField[] {
     name: BLACK_AND_WHITE,
     label: "Black and white",
     widget: "select",
-    help: `Converts the document to greyscale before it is sent, so the printer has no colour to print whatever its colour setting.${profile.mode === "postscript" ? "" : " PDF only."}`,
+    help: `Removes all colour before printing, whatever the colour setting.${profile.mode === "postscript" ? "" : " PDF only."}`,
     choices: [{ value: "false", label: "Off" }, { value: "true", label: "On" }],
     default: String(toggleIsOn({}, profile.optionDefaults, BLACK_AND_WHITE, false)),
   }];
@@ -178,7 +178,7 @@ export function formFor(profile: PrinterProfile): FormField[] {
     name: FIT_TO_MARGINS,
     label: "Keep printer margins",
     widget: "select",
-    help: "Shrinks each page slightly so nothing falls in the strip the printer cannot reach. Off prints edge to edge.",
+    help: "Shrinks each page a little, so nothing is lost at the edges the printer can't reach.",
     choices: [{ value: "false", label: "Off" }, { value: "true", label: "On" }],
     default: String(toggleIsOn({}, profile.optionDefaults, FIT_TO_MARGINS, false)),
   };
@@ -186,7 +186,7 @@ export function formFor(profile: PrinterProfile): FormField[] {
     name: FIT_TO_PAGE,
     label: "Fit to paper",
     widget: "select",
-    help: "Scales each page up or down to the paper size chosen below. Off prints every page at the size it was made.",
+    help: "Scales each page to the paper size. Off keeps the size it was made.",
     choices: [{ value: "true", label: "On" }, { value: "false", label: "Off" }],
     default: String(toggleIsOn({}, profile.optionDefaults, FIT_TO_PAGE, true)),
   };

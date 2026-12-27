@@ -13,7 +13,7 @@ interface Props {
 }
 
 const GOOGLE_ERRORS: Record<string, string> = {
-  setup: "Create the admin account before anyone signs in with Google.",
+  setup: "Create the administrator account before anyone signs in with Google.",
   expired: "That Google sign-in timed out. Try again.",
   cancelled: "Google sign-in was cancelled.",
   rejected: "Google sign-in didn't work. Try again.",
@@ -65,8 +65,8 @@ export function LoginPage({ needsSetup, setupTokenRequired, googleSignIn, onSign
             <BrandMark />
             printmax
           </div>
-          <h1>{needsSetup ? "Create the admin account" : "Sign in"}</h1>
-          <p className="lede">{needsSetup ? "No accounts exist yet. This first account administers printers, presets and users." : googleSignIn ? "Use your work Google account, or the account an administrator created for you." : "Use the account an administrator created for you."}</p>
+          <h1>{needsSetup ? "Create the administrator account" : "Sign in"}</h1>
+          <p className="lede">{needsSetup ? "This is the first account. It manages printers, shared presets and users." : googleSignIn ? "Use your work Google account, or the account an administrator created for you." : "Use the account an administrator created for you."}</p>
           {!needsSetup && googleSignIn && (
             <>
               <a className="btn btn-lg btn-block" href="/api/auth/google">Sign in with Google</a>
@@ -86,7 +86,7 @@ export function LoginPage({ needsSetup, setupTokenRequired, googleSignIn, onSign
             <input className="control" type="password" required minLength={needsSetup ? 8 : undefined} autoComplete={needsSetup ? "new-password" : "current-password"} value={password} onChange={e => setPassword(e.target.value)} />
           </Field>
           {needsSetup && setupTokenRequired && (
-            <Field label="Setup token" hint="Printed in the server log when printmax started, or the SETUP_TOKEN you configured.">
+            <Field label="Setup token" hint="Find it in the server log from when printmax started, or use the SETUP_TOKEN you set.">
               <input className="control" required autoComplete="off" spellCheck={false} value={setupToken} onChange={e => setSetupToken(e.target.value)} />
             </Field>
           )}

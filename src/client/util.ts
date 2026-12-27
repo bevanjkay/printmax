@@ -1,5 +1,6 @@
 import type { DocumentSize, FormField } from "../shared/types.js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { keywordLabel } from "../shared/attributes.js";
 import { describeLayout, describeRun, isLayoutOption, layoutFrom } from "../shared/layout.js";
 
 export type OptionValues = Record<string, unknown>;
@@ -67,10 +68,10 @@ const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute
 
 export function formatBytes(n: number): string {
   if (n < 1024)
-    return `${n} B`;
+    return `${n}\u00A0B`;
   if (n < 1024 * 1024)
-    return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(n / 1024).toFixed(0)}\u00A0KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)}\u00A0MB`;
 }
 
 export function formatDate(iso: string): string {
@@ -100,8 +101,13 @@ export function remember(key: string, value: string): void {
   }
 }
 
+/** A message with its capital, unless it opens with a name that has its own spelling: printmax's, or an option's, which `plainError` has yet to look up. */
+export function asSentence(message: string): string {
+  return /^(?:printmax\b|[\w:.-]+=)/.test(message) ? message : message.replace(/^[a-z]/, c => c.toUpperCase());
+}
+
 export function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return asSentence(e instanceof Error ? e.message : String(e));
 }
 
 export function useAsyncError(): { error: string | null; fail: (e: unknown) => void; clear: () => void } {
@@ -162,7 +168,7 @@ const STATE_TONES: Record<string, Tone> = {
 };
 
 /** Reasons a job carries while things are normal; anything else on a stopped job is the printer's problem. */
-const BENIGN_REASONS = new Set(["none", "job-incoming", "job-queued", "job-queued-for-marker", "job-printing", "job-data-insufficient", "job-transforming"]);
+const BENIGN_REASONS = new Set(["none", "job-incoming", "job-queued", "job-queued-for-marker", "job-printing", "job-data-insufficient", "job-transforming", "job-completed-successfully"]);
 
 /**
  * Maps an IPP or local job/printer state to a badge tone; the word always travels with it.
@@ -219,7 +225,7 @@ const JOB_REASON_TEXT: Record<string, string> = {
 
 /** Job reasons worth showing: the ones that explain a stop, a failure or a hold, in plain words. */
 export function jobReasons(reasons: string[]): string[] {
-  return reasons.filter(r => !BENIGN_REASONS.has(r)).map(r => JOB_REASON_TEXT[r] ?? sentence(r));
+  return reasons.filter(r => !BENIGN_REASONS.has(r)).map(r => JOB_REASON_TEXT[r] ?? printerReasonText(r) ?? sentence(r));
 }
 
 function sentence(keyword: string): string {
@@ -274,7 +280,7 @@ export function summariseOptions(fields: FormField[], value: OptionValues, names
     }
     const values = Array.isArray(v) ? v : [v];
     for (const x of values) {
-      const label = field.choices?.find(c => String(c.value) === String(x))?.label ?? String(x);
+      const label = field.choices?.find(c => String(c.value) === String(x))?.label ?? keywordLabel(String(x));
       const key = label.trim().toLowerCase();
       if (SILENT_LABELS.has(key))
         continue;
@@ -295,12 +301,40 @@ function contextualise(name: string, label: string): string {
   return label;
 }
 
+/** The printer-state-reasons whose keywords are the trade's words rather than an office's. */
+const PRINTER_REASON_TEXT: Record<string, string> = {
+  "media-empty": "Out of paper",
+  "media-needed": "Needs paper",
+  "media-low": "Paper is low",
+  "media-jam": "Paper jam",
+  "toner-empty": "Out of toner",
+  "toner-low": "Toner is low",
+  "marker-supply-empty": "Out of ink or toner",
+  "marker-supply-low": "Ink or toner is low",
+  "marker-waste-almost-full": "Waste toner almost full",
+  "marker-waste-full": "Waste toner full",
+  "input-tray-missing": "A paper tray is missing",
+  "output-area-almost-full": "Output tray almost full",
+  "output-area-full": "Output tray full",
+  "output-tray-missing": "The output tray is missing",
+  "cover-open": "A cover is open",
+  "door-open": "A door is open",
+  "interlock-open": "A cover or door is open",
+  "paused": "Paused at the printer",
+  "shutdown": "Out of service",
+  "timed-out": "Not responding",
+};
+
+function printerReasonText(reason: string): string | undefined {
+  return PRINTER_REASON_TEXT[reason.replace(/-(?:error|warning|report)$/, "")];
+}
+
 /**
  * IPP printer-state-reasons as a person would say them: "marker-waste-almost-full-warning" becomes
- * "Marker waste almost full", with its severity kept separately for colouring.
+ * "Waste toner almost full", with its severity kept separately for colouring.
  */
 export function describeReason(reason: string): { text: string; severity: "error" | "warning" | "report" } {
   const m = /^(.*?)(?:-(error|warning|report))?$/.exec(reason);
-  const text = (m?.[1] ?? reason).replace(/-/g, " ").replace(/^\w/, c => c.toUpperCase());
-  return { text, severity: (m?.[2] as "error" | "warning" | "report" | undefined) ?? "error" };
+  const keyword = m?.[1] ?? reason;
+  return { text: printerReasonText(keyword) ?? sentence(keyword), severity: (m?.[2] as "error" | "warning" | "report" | undefined) ?? "error" };
 }

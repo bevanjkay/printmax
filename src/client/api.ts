@@ -8,12 +8,14 @@ export class ApiError extends Error {
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { credentials: "same-origin", ...init });
+  const res = await fetch(url, { credentials: "same-origin", ...init }).catch(() => {
+    throw new ApiError(0, "Can't reach printmax. Check your connection and try again.");
+  });
   if (res.status === 204)
     return undefined as T;
   const body = await res.json().catch(() => ({})) as { error?: string };
   if (!res.ok)
-    throw new ApiError(res.status, body.error ?? `${res.status} ${res.statusText}`);
+    throw new ApiError(res.status, body.error === "internal error" ? "printmax hit an unexpected error. Try again; if it keeps happening, tell an administrator." : body.error ?? `${res.status} ${res.statusText}`);
   return body as T;
 }
 
