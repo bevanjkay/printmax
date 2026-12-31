@@ -9,5 +9,9 @@ trustPolicyExclude:
 
 shellEmulator: true
 
+# @fastify/static still asks for glob 14, which has no fix for GHSA-ph72-6qx5-m2gq.
+overrides:
+  glob: ^15.0.14
+
 allowBuilds:
   esbuild: true
