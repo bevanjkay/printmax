@@ -22,33 +22,33 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.1.5",
-    "@fastify/helmet": "^13.2.0",
-    "@fastify/multipart": "^10.1.9",
-    "@fastify/rate-limit": "^11.3.0",
-    "@fastify/static": "^10.1.12",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "bonjour-service": "^1.4.4",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "pdf-lib": "^1.17.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
-    "@eslint-react/eslint-plugin": "^5.30.6",
-    "@modelcontextprotocol/client": "^2.4.0",
+    "@eslint-react/eslint-plugin": "^5.30.10",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^26",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "eslint": "^10.15.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }
